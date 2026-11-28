@@ -52,7 +52,9 @@ Workspace: <current workspace path>
 
 Never paraphrase or digest the brief. If the harness caps concurrency, submit in waves of the cap — a cap reduces parallelism, never scope.
 
-**Session fallback** — agent types register at session start. If `swarm-worker` (or later `swarm-verifier`) is not an available subagent type in this session, dispatch `general-purpose` instead, with the FULL contents of that role's definition file (in the user config `agents\` dir) prepended before the dispatch context.
+**On Codex** — dispatching works differently (prompt-carried roles, `spawn_agent`, permission gate): follow `## Codex dispatch` at the end of this file instead.
+
+**Session fallback (ZCode)** — agent types register at session start. If `swarm-worker` (or later `swarm-verifier`) is not an available subagent type in this session, dispatch `general-purpose` instead, with the FULL contents of that role's file prepended before the dispatch context — the role file lives in this skill's `agents/` folder, or in the user config `agents\` dir on ZCode installs.
 
 ## 4. Completion gate
 
@@ -75,3 +77,13 @@ Read all logs, then:
 - You write only `board.md`; never touch an agent's `logs/@*.md` file.
 - Workers run on the session model; per-worker model changes mean editing the agent definition file, not the run.
 - Keep `.swarm/` self-documenting: anyone reading it must be able to reconstruct what happened.
+
+## Codex dispatch
+
+- **Delegation gate** — Codex only spawns subagents when the user explicitly requested delegation; a skill instruction alone does not satisfy it. Before the first dispatch, ask the user ONE line — "OK to run this swarm's workers as parallel subagents?" — folded into the run's first natural pause (presenting the track plan). A standing grant in the workspace or global `AGENTS.md` (e.g. "delegation / spawn_agent allowed") unlocks the whole session without asking.
+- **DISPATCH** — `spawn_agent` per worker. The prompt is the FULL contents of this skill's `agents/swarm-worker.md` (read it from disk first), verbatim, followed by the worker's brief and the `## Dispatch context` block above. Never paraphrase either part. Children inherit the parent cwd and cannot change it — use absolute paths in the context.
+- **WAIT** — collect the child IDs and `wait_agent` on them; completion is STILL gated on artifacts on disk (per-agent log ending with `## Report` + `STATUS:`, done-criteria artifacts), not on the wait returning or on best-effort announcements.
+- **CAP** — default 6 active children (`agents.max_threads`); dispatch in waves of the cap until all tracks are submitted — a cap reduces parallelism, never scope.
+- **Verifier wave** — same pattern with the FULL contents of this skill's `agents/swarm-verifier.md`.
+- **Re-dispatch** — new `spawn_agent`, same prompt + `## Repair context` (verbatim failure evidence).
+- **Fallback ladder** (spawning unavailable or denied): (1) headless children — write each worker prompt to a file, launch `codex exec` per worker as a background shell process, collect artifacts from disk; (2) inline serial — play each role yourself one at a time, keeping per-role self-checks.
